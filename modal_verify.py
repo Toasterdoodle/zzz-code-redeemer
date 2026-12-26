@@ -21,7 +21,7 @@ async def test_email():
     return "Resend accepted test" if accepted else "Resend did not confirm acceptance"
 
 
-@app.function(secrets=[modal.Secret.from_name("zzz-code-redeemer")], retries=0)
+@app.function(image=image, secrets=[modal.Secret.from_name("zzz-code-redeemer")], retries=0)
 def mode():
     import os
     return "live" if os.getenv("ZZZ_MODE") == "redeem" else "preview"
