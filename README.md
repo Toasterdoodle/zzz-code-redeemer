@@ -101,3 +101,17 @@ Each new claim triggers one email. The bot retries transient delivery errors
 with the same idempotency key. A permanent email failure marks the run as failed
 after processing the batch. It does not undo a claim or queue mail for later runs.
 Check Modal logs for failures. Preview runs never send notifications.
+
+## Continuous deployment
+
+[GitHub Actions](.github/workflows/deploy.yml) runs the unit tests on
+Python 3.12 for pushes to `main`. A successful test job allows the deploy job
+to publish `modal_example.py` to Modal's `main` environment with the commit
+SHA as its tag. Failed tests leave the running version in place. Deploying
+preserves the current mode and schedule and does not trigger redemption.
+
+The deploy step uses repository secrets `MODAL_TOKEN_ID` and
+`MODAL_TOKEN_SECRET` for the `zzz-github-deploy` service user. When rotating
+that identity, replace both values in GitHub Actions secrets. Keep the game
+session in Modal's `zzz-code-redeemer` Secret and the Resend key and
+`ZZZ_EMAIL_TO` in `zzz-email`. GitHub runners have no local recipient file.
