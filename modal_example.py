@@ -15,7 +15,7 @@ app = modal.App(NAME)
 image = (
     modal.Image.debian_slim(python_version="3.12")
     .pip_install_from_requirements("requirements.txt")
-    .add_local_python_source("zzz_redeemer", "preview", "redemption", "zzz_email")
+    .add_local_python_source("zzz_redeemer", "preview", "redemption", "zzz_email", "monitoring")
 )
 
 
@@ -33,12 +33,20 @@ class ModalStore:
 
 def execute(live):
     import zzz_redeemer as bot
+    from monitoring import JobFailure
+    from redemption import NotificationError
 
     logging.disable(logging.CRITICAL)
     try:
         return asyncio.run(bot.run("redeem" if live else "run", ModalStore()))
-    except (bot.UserError, bot.FeedError, bot.RedemptionError) as exc:
-        raise RuntimeError(str(exc)) from None
+    except bot.UserError as exc:
+        raise JobFailure(str(exc), "Authentication or account verification failed") from None
+    except bot.FeedError as exc:
+        raise JobFailure(str(exc), "Code discovery failed") from None
+    except NotificationError as exc:
+        raise JobFailure(str(exc), "Redemption email failed") from None
+    except bot.RedemptionError as exc:
+        raise JobFailure(str(exc), "Redemption failed") from None
     except Exception as exc:
         # Never forward raw API responses or validation errors to the dashboard.
         raise RuntimeError(f"ZZZ job failed ({type(exc).__name__}). Check local status.") from None
@@ -49,22 +57,24 @@ def check():
     return execute(False)
 
 
-scheduled_secrets = [secret, *email_secrets()]
+scheduled_secrets = [secret, *email_secrets(), modal.Secret.from_name("zzz-monitoring")]
 
 
 @app.function(image=image, secrets=scheduled_secrets, schedule=modal.Cron("0 */6 * * *"),
               timeout=300, retries=0, max_containers=1, single_use_containers=True)
 def scheduled():
+    from monitoring import JobFailure, monitor
     from zzz_email import api_key, recipient
 
-    live = os.environ.get("ZZZ_MODE") == "redeem"
-    configured = bool(api_key() and recipient())
-    if live and not configured:
-        raise RuntimeError("Scheduled redemption requires the zzz-email Secret. See README.")
-    result = execute(live)
-    if not live:
-        result["email_configured"] = configured
-    return result
+    if os.environ.get("ZZZ_MODE") != "redeem":
+        result = execute(False)
+        result["email_configured"] = bool(api_key() and recipient())
+        return result
+
+    with monitor():
+        if not api_key() or not recipient():
+            raise JobFailure("Check the zzz-email Secret.", "Email configuration missing")
+        return execute(True)
 
 
 def configure(action):

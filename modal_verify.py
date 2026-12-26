@@ -5,7 +5,25 @@ from zzz_email import email_secrets
 app = modal.App("zzz-verify")
 image = modal.Image.debian_slim(python_version="3.12").pip_install_from_requirements(
     "requirements.txt"
-).add_local_python_source("zzz_email")
+).add_local_python_source("zzz_email", "monitoring")
+
+
+@app.function(image=image, secrets=[modal.Secret.from_name("zzz-monitoring")], retries=0, timeout=30)
+def check_monitoring():
+    """Post a log event without marking the live check up or down."""
+    import os
+    from monitoring import BASE, ping
+    url = os.environ.get("HEALTHCHECKS_URL", "").strip()
+    if url in ("", "pending"):
+        status = "Waiting for HEALTHCHECKS_URL in zzz-monitoring."
+    elif not BASE.fullmatch(url):
+        status = "Expected a base hc-ping.com UUID URL."
+    elif ping("log", "ZZZ monitoring connection test from Modal. No codes submitted."):
+        status = "Healthchecks confirmed the log event."
+    else:
+        status = "Healthchecks did not acknowledge the log event."
+    print(status)
+    return status
 
 
 @app.function(image=image, secrets=email_secrets(), retries=0, timeout=45)

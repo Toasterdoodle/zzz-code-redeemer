@@ -134,3 +134,33 @@ For your own deployment, configure the Modal Secrets above and add
 `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET` as GitHub Actions repository secrets.
 The runner has no local recipient file. If you only run locally, disable the
 deployment workflow in your copy to avoid failed deployments.
+
+## Monitor live runs with Healthchecks.io
+
+1. In [Healthchecks.io](https://healthchecks.io/checks/), create a check named
+   **ZZZ Code Redeemer**. Choose Cron, schedule `0 */6 * * *`, UTC, and a
+   ten-minute grace period. The bot's Modal timeout is five minutes.
+2. Link the project's verified email integration to this check for both Down
+   and Up events. Use the integration's test button to confirm delivery.
+3. In the Modal main environment, create or edit the `zzz-monitoring` Secret
+   before deploying. Set `HEALTHCHECKS_URL` to the base UUID ping URL
+   (`https://hc-ping.com/<uuid>`). Keep it out of Git, logs and chat.
+4. Verify connectivity with the following command. Look for a Log entry
+   in the check's Events. It does not change status or run redemption.
+
+```sh
+.venv/bin/modal run --env main modal_verify.py::check_monitoring
+```
+
+The first completed live run should put a new check in the Up state. Confirm
+the Start and Success entries after the next scheduled run. Each live run sends
+a start ping and either success or failure. Errors send only a category.
+Failures still appear in Modal logs. Already-claimed, expired and skipped
+codes count as normal outcomes. Healthchecks can also detect missing runs
+after the grace period, even when the function never starts.
+
+Manual dry runs do not ping. If switching the schedule to preview intentionally,
+pause the check too, then resume it when returning to live mode. Missing or
+malformed monitoring configuration logs a warning and leaves redemption running.
+Monitoring requests retry one transport or server failure. They never repeat
+a redemption. Check the Events tab after changing the URL.

@@ -18,6 +18,10 @@ class RedemptionError(Exception):
     pass
 
 
+class NotificationError(RedemptionError):
+    pass
+
+
 def target(roles, uid):
     if uid is None and len(roles) != 1:
         raise RedemptionError("Multiple ZZZ characters. Use status and select one with --uid.")
@@ -110,4 +114,4 @@ async def redeem(client, roles, uid, refresh):
         print(f"Summary: {counts['redeemed']} redeemed, {counts['already claimed']} already claimed, "
               f"{skipped} skipped, {pending} unresolved.")
     if mail_failures:
-        raise RedemptionError(f"{mail_failures} redemption emails failed. Check Resend settings.")
+        raise NotificationError(f"{mail_failures} redemption emails failed. Check Resend settings.")
