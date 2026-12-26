@@ -1,13 +1,28 @@
-# ZZZ code redeemer on macOS
+# Zenless Zone Zero code redeemer
 
-Use Python 3.11 or newer. From this directory, create the environment if needed.
+Preview active codes from [ZenlessCodes](https://zenlesscodes.com/) or redeem
+them for a character on a global HoYoverse account. Run the CLI on macOS or
+schedule it on Modal. Resend can email you when a claim succeeds.
+
+## Try it without signing in
+
+Use Python 3.11 or newer. From the repository root, install the dependencies
+and preview codes for your server.
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m zzz_redeemer run --dry-run --server America
 ```
 
-Sign in interactively once, then test the saved session in separate processes.
+Choose `America`, `Europe`, `Asia` or `"TW, HK, MO"`. This command skips Keychain
+and filters the public feed by server. A preview cannot tell whether you've
+already claimed a code or meet its requirements.
+
+## Redeem on macOS
+
+Sign in from an interactive terminal. Follow any CAPTCHA or email verification
+prompts, then check the linked characters and preview their codes.
 
 ```sh
 .venv/bin/python -m zzz_redeemer login
@@ -15,103 +30,107 @@ Sign in interactively once, then test the saved session in separate processes.
 .venv/bin/python -m zzz_redeemer run --dry-run
 ```
 
-Login saves the validated session and cookies in the current user's macOS Keychain.
-The bot never saves the password. Authenticated commands try the saved cookies
-first. If HoYoverse rejects them, the bot requests new cookies once and saves
-them only after verifying a linked ZZZ character. If HoYoverse rejects the
-refresh credential too, run login again. Logout removes the local Keychain entry.
-
-## Redeem live codes
-
-Check the character shown by `status` before submitting. Redemption is irreversible.
+**Redemption is irreversible.** With one linked character, run the following
+command to submit all eligible codes. With multiple characters, append
+`--uid YOUR_UID` using the numeric UID from `status`. Without a selection,
+the bot stops before submitting anything.
 
 ```sh
 .venv/bin/python -m zzz_redeemer run --redeem
 ```
 
-With multiple linked ZZZ characters, add `--uid 123456789` using the intended
-character's UID. Without a selection the bot stops before submitting anything.
-The public `--server` override only works with `--dry-run`.
+The bot skips expired and region-incompatible codes, waits six seconds between
+codes and retries a cooldown once. It keeps no claim history. HoYoverse reports
+previous claims. If a request times out, the last claim may still have succeeded.
+Check in-game mail for rewards.
 
-Each run checks [ZenlessCodes](https://zenlesscodes.com/) for active codes,
-filters known server restrictions and submits eligible codes six seconds apart.
-The bot stores no claim history. HoYoverse determines whether a code was
-already used. Check in-game mail for rewards.
+### Session and privacy
 
-A cooldown triggers one delayed retry. If redemption rejects the cookies,
-the bot refreshes once and verifies the same character before retrying.
-Unresolved failures stop the batch with a nonzero exit code. After a timeout
-the last submission may have succeeded. The next run can try all codes again.
+- Login saves a validated session and cookies in macOS Keychain. The bot does
+  not save your password. If cookie refresh fails, run `login` again.
+- `.venv/bin/python -m zzz_redeemer logout` clears the local entry. Any session
+  uploaded to Modal remains separate and the schedule continues.
+- Login and status display character names and UIDs. Authenticated previews
+  and redemption logs include character names. Redact these before sharing logs.
+- Keep session data, API keys and recipient addresses out of Git and issues.
+  The local files `.email-recipient`, `.env*` and `.modal.toml` are ignored.
 
-## Six-hour dry run
+## Optional scheduling
 
-Run under the same macOS user with access to the login Keychain. The Mac
-must be awake when cron triggers. This example is for the current checkout.
-It previews codes without redeeming them. It is not installed automatically.
+### Local cron
+
+Replace the example directory with your checkout's absolute path. Run cron as
+the same macOS user with access to Keychain. The Mac must be awake.
 
 ```cron
-0 */6 * * * cd "$HOME/Documents/projects/zzz-code-redeemer" && .venv/bin/python -m zzz_redeemer run --dry-run
+0 */6 * * * cd "/path/to/zzz-code-redeemer" && .venv/bin/python -m zzz_redeemer run --dry-run
 ```
 
-A successful authenticated preview exits with status 0. If authentication
-fails, any public preview is unfiltered and the command exits nonzero.
-For a public, server-specific preview that never needs Keychain or a login,
-append `--server America`, `--server Europe`, `--server Asia` or `--server "TW, HK, MO"`.
-Public previews cannot confirm previous claims or account eligibility.
+If authentication fails, the command exits nonzero even if it shows an
+unfiltered public preview. For live submissions, replace `--dry-run` with
+`--redeem --uid YOUR_UID` and substitute your numeric UID.
 
-To schedule live submissions, replace `--dry-run` with `--redeem` in the cron
-example and include `--uid` to pin the job to a specific character.
+### Modal
 
-## Modal deployment
+The scheduled function runs every six hours at 00:00, 06:00, 12:00 and 18:00 UTC.
+**Scheduled redemption requires exactly one linked ZZZ character** because
+the function does not pass a UID. Use the local CLI to select among characters.
 
-The scheduled app
-uses the main environment and runs at 00:00, 06:00, 12:00 and 18:00 UTC.
-The local CLI still uses Keychain. For cloud management use the same Modal
-profile and environment that own the deployment (tested with Modal 1.7.1).
-
-To verify the deployed version without claiming codes, run
+After local login, install the optional Modal SDK. Run `modal setup` if you
+haven't configured a profile. Use the same workspace and environment throughout.
 
 ```sh
+.venv/bin/python -m pip install modal==1.7.1
+.venv/bin/modal setup
+export MODAL_ENVIRONMENT=main
+```
+
+Create a Modal Secret named `zzz-email` in `main` before deployment. The scheduled
+function references it even in preview mode. For live runs, set both fields
+in that Secret.
+
+| Field | Value |
+| --- | --- |
+| `RESEND_API_KEY` | A Resend sending key. A key in `ZZZ_EMAIL_PROVIDER` also works as a fallback. |
+| `ZZZ_EMAIL_TO` | Your Resend account email for the default `onboarding@resend.dev` sender. |
+
+The next command uploads your Keychain session to the `zzz-code-redeemer`
+Secret as `ZZZ_SESSION` and sets `ZZZ_MODE` to `preview`. Deploy the app, then
+call its read-only `check` function to verify authentication and code discovery.
+
+```sh
+.venv/bin/python modal_example.py upload
+.venv/bin/modal deploy modal_example.py --env main
 .venv/bin/python -c 'import modal; print(modal.Function.from_name("zzz-code-redeemer", "check", environment_name="main").remote())'
 ```
 
-After a new local login, refresh the cloud session with
-`.venv/bin/python modal_example.py upload`. This resets the schedule to preview.
-The app stores the session in the zzz-code-redeemer Secret, separate from email.
-To deploy a code change, run `.venv/bin/modal deploy modal_example.py --env main`.
+After signing in again locally, repeat `upload` to replace the cloud session.
+**Every upload resets the schedule to preview mode.** To enable live submissions
+on the next scheduled run, use `.venv/bin/python modal_example.py redeem`.
+Switch back with `.venv/bin/python modal_example.py preview`. Neither command
+starts a run. In a new shell, set `MODAL_ENVIRONMENT=main` again first.
 
-### Successful redemption emails
+### Email notifications
 
-In Modal's main environment, the zzz-email Secret currently uses ZZZ_EMAIL_PROVIDER
-for the Resend key. RESEND_API_KEY is also supported and takes precedence.
-Use a Resend Sending access key. The default resend.dev
-sender can only send to the Resend account's own email, which must match the
-recipient. Set ZZZ_EMAIL_TO in the zzz-email Secret or put the recipient address
-alone in a local `.email-recipient` file before deploying. The local address
-takes precedence when deploying and is excluded from Git. Keep the key out of source control.
-The scheduled function and the optional one-off test in modal_verify.py use
-this Secret. The deployed check function does not. Live scheduled runs require
-a configured key. The local CLI can use the same environment variable optionally.
+Local redemption can also use `RESEND_API_KEY` and `ZZZ_EMAIL_TO` from the
+environment. If the address is unset, the bot reads a single address from
+`.email-recipient` in the repository root. When deploying from your Mac, a
+local address from either source overrides the recipient in the Modal Secret.
 
-Switch subsequent scheduled runs to live mode with
-`.venv/bin/python modal_example.py redeem`. Return to previews with
-`.venv/bin/python modal_example.py preview`. Neither command triggers a run.
+Each new claim triggers one notification when email is configured. Transient
+delivery errors are retried. A permanent failure marks the run as failed after
+the batch finishes. It does not undo the claim or queue mail for a later run.
+Previews never send email.
 
-Each new claim triggers one email. The bot retries transient delivery errors
-with the same idempotency key. A permanent email failure marks the run as failed
-after processing the batch. It does not undo a claim or queue mail for later runs.
-Check Modal logs for failures. Preview runs never send notifications.
+## Tests and continuous deployment
 
-## Continuous deployment
+Run the unit tests locally with `.venv/bin/python -m unittest discover -v`.
 
-[GitHub Actions](.github/workflows/deploy.yml) runs the unit tests on
-Python 3.12 for pushes to `main`. A successful test job allows the deploy job
-to publish `modal_example.py` to Modal's `main` environment with the commit
-SHA as its tag. Failed tests leave the running version in place. Deploying
-preserves the current mode and schedule and does not trigger redemption.
+On pushes to `main`, [GitHub Actions](.github/workflows/deploy.yml) runs the
+tests on Python 3.12. If they pass, the workflow deploys to Modal's `main`
+environment with the commit SHA as the tag. It preserves the scheduled mode.
 
-The deploy step uses repository secrets `MODAL_TOKEN_ID` and
-`MODAL_TOKEN_SECRET` for the `zzz-github-deploy` service user. When rotating
-that identity, replace both values in GitHub Actions secrets. Keep the game
-session in Modal's `zzz-code-redeemer` Secret and the Resend key and
-`ZZZ_EMAIL_TO` in `zzz-email`. GitHub runners have no local recipient file.
+For your own deployment, configure the Modal Secrets above and add
+`MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET` as GitHub Actions repository secrets.
+The runner has no local recipient file. If you only run locally, disable the
+deployment workflow in your copy to avoid failed deployments.
