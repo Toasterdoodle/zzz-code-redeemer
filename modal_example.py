@@ -60,7 +60,7 @@ def check():
 scheduled_secrets = [secret, *email_secrets(), modal.Secret.from_name("zzz-monitoring")]
 
 
-@app.function(image=image, secrets=scheduled_secrets, schedule=modal.Cron("0 */6 * * *"),
+@app.function(image=image, secrets=scheduled_secrets, schedule=modal.Cron("0 */12 * * *"),
               timeout=300, retries=0, max_containers=1, single_use_containers=True)
 def scheduled():
     from monitoring import JobFailure, monitor

@@ -63,7 +63,7 @@ Replace the example directory with your checkout's absolute path. Run cron as
 the same macOS user with access to Keychain. The Mac must be awake.
 
 ```cron
-0 */6 * * * cd "/path/to/zzz-code-redeemer" && .venv/bin/python -m zzz_redeemer run --dry-run
+0 */12 * * * cd "/path/to/zzz-code-redeemer" && .venv/bin/python -m zzz_redeemer run --dry-run
 ```
 
 If authentication fails, the command exits nonzero even if it shows an
@@ -72,7 +72,7 @@ unfiltered public preview. For live submissions, replace `--dry-run` with
 
 ### Modal
 
-The scheduled function runs every six hours at 00:00, 06:00, 12:00 and 18:00 UTC.
+The scheduled function runs every 12 hours at 00:00 and 12:00 UTC.
 **Scheduled redemption requires exactly one linked ZZZ character** because
 the function does not pass a UID. Use the local CLI to select among characters.
 
@@ -138,7 +138,7 @@ deployment workflow in your copy to avoid failed deployments.
 ## Monitor live runs with Healthchecks.io
 
 1. In [Healthchecks.io](https://healthchecks.io/checks/), create a check named
-   **ZZZ Code Redeemer**. Choose Cron, schedule `0 */6 * * *`, UTC, and a
+   **ZZZ Code Redeemer**. Choose Cron, schedule `0 */12 * * *`, UTC, and a
    ten-minute grace period. The bot's Modal timeout is five minutes.
 2. Link the project's verified email integration to this check for both Down
    and Up events. Use the integration's test button to confirm delivery.
